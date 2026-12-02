@@ -1,6 +1,7 @@
 use std::{collections::HashMap, fmt};
 
 use defguard_version::Version;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use tokio::sync::mpsc::Sender;
 use tracing::{Event, Subscriber};
 use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
@@ -50,7 +51,9 @@ where
             level: event.metadata().level().to_string(),
             target: event.metadata().target().to_string(),
             message: visitor.message,
-            timestamp: chrono::Utc::now().to_rfc3339(),
+            timestamp: OffsetDateTime::now_utc()
+                .format(&Rfc3339)
+                .unwrap_or_default(),
             fields: visitor.fields,
         };
 
