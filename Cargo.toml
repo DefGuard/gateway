@@ -12,10 +12,9 @@ defguard_certs = { git = "https://github.com/DefGuard/defguard.git", rev = "4420
 defguard_grpc_tls = { git = "https://github.com/DefGuard/defguard.git", rev = "442048165cdd0a084f5d14e7b268fbc7a9332775" }
 defguard_version = { git = "https://github.com/DefGuard/defguard.git", rev = "442048165cdd0a084f5d14e7b268fbc7a9332775" }
 defguard_wireguard_rs = "0.12"
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 rustls-pki-types = "1"
-rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "std"] }
-env_logger = "0.11"
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 ipnetwork = "0.21"
 libc = { version = "0.2", default-features = false }
 log = "0.4"
