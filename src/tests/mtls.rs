@@ -104,6 +104,7 @@ fn build_gateway(config: &Config) -> Gateway {
 /// Must be called before any TLS code runs. Safe to call from multiple tests -
 /// subsequent calls after the first are silently ignored.
 pub(super) fn init_crypto() {
+    #[allow(deprecated)]
     let _ = ring::default_provider().install_default();
 }
 
