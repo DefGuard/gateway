@@ -3,4 +3,3 @@
 --description "Defguard Gateway service"
 --url "https://defguard.net/"
 --maintainer "Defguard"
---config-files /etc/defguard/gateway.toml

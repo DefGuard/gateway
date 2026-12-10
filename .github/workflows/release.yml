@@ -312,6 +312,7 @@ jobs:
             --output-type deb
             --version ${{ env.VERSION }}
             --package defguard-gateway-${{ env.VERSION }}-x86_64-unknown-linux-gnu.deb
+            --config-files /etc/defguard/gateway.toml
             --before-install linux/preinst
             --after-install linux/postinst
             --before-remove linux/prerm
@@ -328,6 +329,7 @@ jobs:
             --output-type deb
             --version ${{ env.VERSION }}
             --package defguard-gateway-${{ env.VERSION }}-aarch64-unknown-linux-gnu.deb
+            --config-files /etc/defguard/gateway.toml
             --before-install linux/preinst
             --after-install linux/postinst
             --before-remove linux/prerm
@@ -344,6 +346,7 @@ jobs:
             --output-type rpm
             --version ${{ env.VERSION }}
             --package defguard-gateway-${{ env.VERSION }}-x86_64-unknown-linux-gnu.rpm
+            --config-files /etc/defguard/gateway.toml
             --before-install linux/preinst
             --after-install linux/postinst
             --before-remove linux/prerm
@@ -360,6 +363,7 @@ jobs:
             --output-type rpm
             --version ${{ env.VERSION }}
             --package defguard-gateway-${{ env.VERSION }}-aarch64-unknown-linux-gnu.rpm
+            --config-files /etc/defguard/gateway.toml
             --before-install linux/preinst
             --after-install linux/postinst
             --before-remove linux/prerm
@@ -371,7 +375,7 @@ jobs:
           fpm_args:
             "defguard-gateway-${{ env.VERSION }}-x86_64-unknown-freebsd=/usr/local/bin/defguard-gateway
             freebsd/defguard_gateway=/usr/local/etc/rc.d/defguard_gateway
-            example-config.toml=/etc/defguard/gateway.toml.sample"
+            example-config.toml=/usr/local/etc/defguard/gateway.toml.sample"
           fpm_opts: "--architecture amd64
             --output-type freebsd
             --version ${{ env.VERSION }}
@@ -386,7 +390,7 @@ jobs:
           fpm_args:
             "defguard-gateway-${{ env.VERSION }}-x86_64-unknown-freebsd=/usr/local/bin/defguard-gateway
             freebsd/defguard_gateway=/usr/local/etc/rc.d/defguard_gateway
-            example-config.toml=/etc/defguard/gateway.toml.sample
+            example-config.toml=/usr/local/etc/defguard/gateway.toml.sample
             freebsd/defguard-rc.conf=/etc/rc.conf.d/defguard_gateway
             opnsense/src/etc/=/usr/local/etc/
             opnsense/src/opnsense/=/usr/local/opnsense/"
@@ -477,6 +481,7 @@ jobs:
             --version "${{ env.VERSION }}" \
             --architecture ${{ matrix.deb_arch }} \
             --package defguard-gateway-${{ env.VERSION }}-${{ matrix.deb_arch }}_ubuntu-22-04-lts.deb \
+            --config-files /etc/defguard/gateway.toml \
             --before-install linux/preinst \
             --after-install linux/postinst \
             --before-remove linux/prerm \
