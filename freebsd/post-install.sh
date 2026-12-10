@@ -1,6 +1,11 @@
 #!/bin/sh
-CONFIG=/etc/defguard/gateway.toml
+CONFIG=/usr/local/etc/defguard/gateway.toml
+OLD_CONFIG=/etc/defguard/gateway.toml
 
 if [ ! -f "${CONFIG}" ]; then
-	cp "${CONFIG}.sample" "${CONFIG}"
+	if [ -f "${OLD_CONFIG}" ]; then
+		cp "${OLD_CONFIG}" "${CONFIG}"
+	else
+		cp "${CONFIG}.sample" "${CONFIG}"
+	fi
 fi

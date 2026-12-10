@@ -79,6 +79,7 @@ pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("VERGEN_G
 /// an explicit selection rustls panics at runtime.  Subsequent calls are
 /// silently ignored (`.ok()` swallows the `AlreadySet` error).
 pub fn init_crypto_provider() {
+    #[allow(deprecated)]
     rustls::crypto::ring::default_provider()
         .install_default()
         .ok();
