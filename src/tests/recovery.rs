@@ -43,6 +43,7 @@ fn test_purge_then_configure_recovers_interface() {
         firewall_config: None,
         mtu: 1420,
         fwmark: 0,
+        connection_monitoring: false,
     };
 
     let result = gateway.configure(new_config);

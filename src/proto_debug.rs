@@ -20,6 +20,7 @@ impl fmt::Debug for Configuration {
             .field("firewall_config", &self.firewall_config)
             .field("mtu", &self.mtu)
             .field("fwmark", &self.fwmark)
+            .field("connection_monitoring", &self.connection_monitoring)
             .finish()
     }
 }

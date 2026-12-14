@@ -1,4 +1,4 @@
 mod keepalive;
-mod mock_wgapi;
+pub(crate) mod mock_wgapi;
 mod mtls;
 mod recovery;

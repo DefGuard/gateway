@@ -207,10 +207,10 @@ pub struct Config {
     #[serde(default)]
     pub clean_on_quit: bool,
 
-    /// Enables connection monitoring (Linux, FreeBSD and macOS). Requires firewall management.
-    #[arg(long, env = "DEFGUARD_CONNECTION_MONITOR")]
+    /// Refuses connection monitoring when Core turns it on for this location.
+    #[arg(long, env = "DEFGUARD_DISABLE_CONNECTION_MONITOR")]
     #[serde(default)]
-    pub connection_monitor: bool,
+    pub disable_connection_monitor: bool,
 
     /// pflog interface for connection monitoring (FreeBSD and macOS); created if missing.
     #[arg(long, env = "DEFGUARD_PFLOG_IFNAME", default_value = "pflog0")]
@@ -274,7 +274,7 @@ impl Default for Config {
             cert_dir: PathBuf::from("/etc/defguard/certs"),
             adoption_timeout: 5,
             clean_on_quit: false,
-            connection_monitor: false,
+            disable_connection_monitor: false,
             pflog_ifname: PflogIfname::default(),
         }
     }

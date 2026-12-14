@@ -52,8 +52,9 @@ syslog_socket = "/var/run/log"
 # Optional: Clean the network interface and VPN configuration on quit.
 #clean_on_quit = true
 
-# Start connection monitoring (Linux, FreeBSD and macOS). Requires firewall management.
-#connection_monitor = true
+# Refuse connection monitoring when Core turns it on for this location. Monitoring works on
+# Linux, FreeBSD and macOS, and needs firewall management.
+#disable_connection_monitor = true
 
 # pflog interface for connection monitoring (FreeBSD and macOS); created if missing.
 #pflog_ifname = "pflog0"

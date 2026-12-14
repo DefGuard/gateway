@@ -210,6 +210,8 @@ pub struct Gateway {
     pub(crate) tls_config: Option<TlsConfig>,
     /// Connection monitoring events.
     connection_events: broadcast::Sender<ConnectionEvent>,
+    /// Core asks this Gateway to collect connection events.
+    connection_monitoring: bool,
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
     connection_monitor: Option<ConnectionMonitor>,
 }
@@ -229,6 +231,7 @@ impl Gateway {
             client_tx: None,
             tls_config: None,
             connection_events: broadcast::channel(CONNECTION_EVENTS_CAPACITY).0,
+            connection_monitoring: false,
             #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
             connection_monitor: None,
         })
@@ -236,26 +239,65 @@ impl Gateway {
 
     /// Sender of connection monitoring events; call `subscribe()` on it to listen to them.
     ///
-    /// Events are only published when `connection_monitor` is enabled (Linux, FreeBSD and macOS)
-    /// and firewall management is not disabled.
+    /// Events are only published while [`Self::connection_monitor_enabled`] holds.
     #[must_use]
     pub fn connection_events(&self) -> broadcast::Sender<ConnectionEvent> {
         self.connection_events.clone()
     }
 
-    /// Whether connection monitoring is enabled and supported.
+    /// Whether this Gateway collects connection events: Core asks for it, the platform supports
+    /// it, and neither connection monitoring nor firewall management is disabled locally.
     const fn connection_monitor_enabled(&self) -> bool {
         cfg!(any(
             target_os = "linux",
             target_os = "freebsd",
             target_os = "macos"
-        )) && self.config.connection_monitor
+        )) && self.connection_monitoring
+            && !self.config.disable_connection_monitor
+            && !self.config.disable_firewall_management
     }
 
-    /// Start monitoring connections on the VPN interface, unless it's already running or disabled.
+    /// Whether the connection monitor must start or stop to match
+    /// [`Self::connection_monitor_enabled`].
+    fn connection_monitor_changed(&self) -> bool {
+        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
+        let running = self.connection_monitor.is_some();
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "macos")))]
+        let running = false;
+        running != self.connection_monitor_enabled()
+    }
+
+    /// Log why this Gateway will not collect the connection events Core asks for.
+    fn warn_if_connection_monitoring_refused(&self) {
+        if !self.connection_monitoring {
+            return;
+        }
+        if !cfg!(any(
+            target_os = "linux",
+            target_os = "freebsd",
+            target_os = "macos"
+        )) {
+            warn!("Core requested connection monitoring, but this platform does not support it");
+        } else if self.config.disable_connection_monitor {
+            warn!("Core requested connection monitoring, but it is disabled on this Gateway");
+        } else if self.config.disable_firewall_management {
+            warn!(
+                "Core requested connection monitoring, but it needs firewall management, which is \
+                disabled on this Gateway"
+            );
+        }
+    }
+
+    /// Start or stop monitoring connections on the VPN interface to match
+    /// [`Self::connection_monitor_enabled`].
     #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
-    fn start_connection_monitor(&mut self) {
-        if self.connection_monitor.is_some() || !self.connection_monitor_enabled() {
+    fn sync_connection_monitor(&mut self) {
+        if !self.connection_monitor_enabled() {
+            // Dropping the monitor unregisters it.
+            self.connection_monitor = None;
+            return;
+        }
+        if self.connection_monitor.is_some() {
             return;
         }
         match ConnectionMonitor::register(
@@ -460,7 +502,9 @@ impl Gateway {
 
     /// Apply `fw_config`, unless it's already applied.
     fn apply_firewall_config(&mut self, fw_config: &FirewallConfig) -> Result<(), GatewayError> {
-        if !self.has_firewall_config_changed(fw_config) {
+        // FreeBSD and macOS rules log to the monitor's pflog interface, so a monitor change
+        // re-applies the rules.
+        if !self.has_firewall_config_changed(fw_config) && !self.connection_monitor_changed() {
             debug!(
                 "Received firewall configuration is the same as current one. Skipping \
                 reconfiguration."
@@ -472,7 +516,7 @@ impl Gateway {
             firewall..."
         );
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
-        self.start_connection_monitor();
+        self.sync_connection_monitor();
         let mut firewall_api = FirewallApi::new(&self.config.ifname)?;
         // Log only while the monitor (which owns the pflog interface) is running.
         #[cfg(any(target_os = "freebsd", target_os = "macos"))]
@@ -561,6 +605,11 @@ impl Gateway {
                 "Received configuration is identical to the current one. Skipping interface \
                 reconfiguration."
             );
+        }
+
+        if self.connection_monitoring != new_configuration.connection_monitoring {
+            self.connection_monitoring = new_configuration.connection_monitoring;
+            self.warn_if_connection_monitoring_refused();
         }
 
         // Process received firewall configuration, unless firewall management is disabled.
