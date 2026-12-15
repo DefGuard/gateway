@@ -11,7 +11,10 @@ use defguard_wireguard_rs::WGApi;
 use ipnetwork::{IpNetwork, Ipv4Network};
 
 use super::*;
-use crate::enterprise::firewall::{Address, FirewallRule, Policy, Port, Protocol};
+use crate::{
+    enterprise::firewall::{Address, FirewallRule, Policy, Port, Protocol},
+    tests::mock_wgapi::StatefulMockWgApi,
+};
 
 #[cfg(any(target_os = "macos", target_os = "netbsd"))]
 type WG = WGApi<Userspace>;
@@ -61,6 +64,7 @@ async fn test_configuration_comparison() {
         client_tx: None,
         tls_config: None,
         connection_events: broadcast::channel(1).0,
+        connection_monitoring: false,
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
         connection_monitor: None,
     };
@@ -249,6 +253,7 @@ async fn test_firewall_rules_comparison() {
         client_tx: None,
         tls_config: None,
         connection_events: broadcast::channel(1).0,
+        connection_monitoring: false,
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
         connection_monitor: None,
     };
@@ -318,6 +323,7 @@ async fn test_firewall_config_comparison() {
         client_tx: None,
         tls_config: None,
         connection_events: broadcast::channel(1).0,
+        connection_monitoring: false,
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos"))]
         connection_monitor: None,
     };
@@ -368,4 +374,55 @@ async fn test_firewall_config_comparison() {
     };
     gateway.firewall_config = Some(config4);
     assert!(gateway.has_firewall_config_changed(&config5));
+}
+
+/// The Gateway collects connection events only while Core asks for it, this host does not opt
+/// out, and firewall management is on.
+#[test]
+fn test_connection_monitoring_follows_core_and_local_config() {
+    let supported = cfg!(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "macos"
+    ));
+    let mut gateway = Gateway::new(Config::default(), WG::new("wg0").unwrap()).unwrap();
+    assert!(!gateway.connection_monitor_enabled());
+    assert!(!gateway.connection_monitor_changed());
+
+    gateway.connection_monitoring = true;
+    assert_eq!(gateway.connection_monitor_enabled(), supported);
+    assert_eq!(gateway.connection_monitor_changed(), supported);
+
+    gateway.config.disable_connection_monitor = true;
+    assert!(!gateway.connection_monitor_enabled());
+    assert!(!gateway.connection_monitor_changed());
+
+    gateway.config.disable_connection_monitor = false;
+    gateway.config.disable_firewall_management = true;
+    assert!(!gateway.connection_monitor_enabled());
+}
+
+/// `configure()` keeps Core's connection monitoring request, while disabled firewall management
+/// keeps the Gateway from collecting.
+#[test]
+fn test_configure_stores_core_connection_monitoring_request() {
+    let mut config = Config::default();
+    config.disable_firewall_management = true;
+    let mut gateway = Gateway::new(config, StatefulMockWgApi::new()).unwrap();
+
+    for requested in [true, false] {
+        gateway
+            .configure(Configuration {
+                name: "wg0".into(),
+                private_key: "aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789abC=".into(),
+                port: 51820,
+                addresses: vec!["10.0.0.1/24".into()],
+                mtu: 1420,
+                connection_monitoring: requested,
+                ..Configuration::default()
+            })
+            .unwrap();
+        assert_eq!(gateway.connection_monitoring, requested);
+        assert!(!gateway.connection_monitor_enabled());
+    }
 }
