@@ -76,9 +76,7 @@ fn load_tls_config(cert_dir: &Path) -> Result<Option<TlsConfig>, GatewayError> {
 
 #[tokio::main]
 async fn main() -> Result<(), GatewayError> {
-    // Install the ring CryptoProvider as the process-wide default for rustls.
-    // Both ring and aws-lc-rs may be pulled in transitively; without an explicit
-    // selection rustls panics at runtime when it cannot determine which to use.
+    // Install the aws-lc-rs CryptoProvider as the process-wide default for rustls.
     defguard_gateway::init_crypto_provider();
 
     // parse config and install signal handlers before starting setup or server tasks.
