@@ -351,7 +351,6 @@ dependencies = [
  "cfg-if",
  "cipher",
  "cpufeatures",
- "rand_core",
 ]
 
 [[package]]
@@ -599,9 +598,9 @@ dependencies = [
 
 [[package]]
 name = "defguard_boringtun"
-version = "0.7.2"
+version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d7d1fd27a0f1fdaa40966f3343fa074b7d38f9d8e50ecb94120d9425e88a55e"
+checksum = "20736baf57cac628b0c5b104c6b79a74f50ae61e3f275722adce91f8d80ebf74"
 dependencies = [
  "aead",
  "base64 0.23.1",
@@ -614,7 +613,6 @@ dependencies = [
  "libc",
  "nix 0.32.0",
  "parking_lot 0.13.0",
- "rand",
  "ring",
  "socket2",
  "thiserror 2.0.21",
@@ -625,7 +623,7 @@ dependencies = [
 [[package]]
 name = "defguard_certs"
 version = "0.0.0"
-source = "git+https://github.com/DefGuard/defguard.git?rev=55c6e506a72327f4e5e2cbf714ceb5138c3b1df1#55c6e506a72327f4e5e2cbf714ceb5138c3b1df1"
+source = "git+https://github.com/DefGuard/defguard.git?rev=2bbd6c241af37c5dba7ef8334bbbb37520ba6f80#2bbd6c241af37c5dba7ef8334bbbb37520ba6f80"
 dependencies = [
  "base64 0.23.1",
  "rcgen",
@@ -638,7 +636,7 @@ dependencies = [
 [[package]]
 name = "defguard_grpc_tls"
 version = "0.0.0"
-source = "git+https://github.com/DefGuard/defguard.git?rev=55c6e506a72327f4e5e2cbf714ceb5138c3b1df1#55c6e506a72327f4e5e2cbf714ceb5138c3b1df1"
+source = "git+https://github.com/DefGuard/defguard.git?rev=2bbd6c241af37c5dba7ef8334bbbb37520ba6f80#2bbd6c241af37c5dba7ef8334bbbb37520ba6f80"
 dependencies = [
  "http",
  "hyper-rustls",
@@ -654,7 +652,7 @@ dependencies = [
 [[package]]
 name = "defguard_version"
 version = "0.0.0"
-source = "git+https://github.com/DefGuard/defguard.git?rev=55c6e506a72327f4e5e2cbf714ceb5138c3b1df1#55c6e506a72327f4e5e2cbf714ceb5138c3b1df1"
+source = "git+https://github.com/DefGuard/defguard.git?rev=2bbd6c241af37c5dba7ef8334bbbb37520ba6f80#2bbd6c241af37c5dba7ef8334bbbb37520ba6f80"
 dependencies = [
  "axum",
  "http",
@@ -1046,9 +1044,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-rustls"
-version = "0.27.10"
+version = "0.27.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dfa8e654703247911e29c23fbeaa261834bd9bb74efba2f9acddc37bfb127f53"
+checksum = "9c0534eaceb2efbacd90cfc1e9263d6b58a94340cafa4f0c3f093181ff5826a1"
 dependencies = [
  "http",
  "hyper",
@@ -1961,17 +1959,6 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
-
-[[package]]
-name = "rand"
-version = "0.10.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
-dependencies = [
- "chacha20",
- "getrandom 0.4.4",
- "rand_core",
-]
 
 [[package]]
 name = "rand_core"
