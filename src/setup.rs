@@ -36,8 +36,7 @@ type LogsReceiver = Arc<tokio::sync::Mutex<mpsc::Receiver<LogEntry>>>;
 
 /// Verify that both `component_der` and `core_client_der` are signed by `ca_der`.
 ///
-/// Uses ECDSA P-256 via `ring` (chosen for FreeBSD/OPNsense compatibility;
-/// `aws-lc-rs` does not support FreeBSD). The proxy counterpart uses `aws-lc-rs`.
+/// Uses ECDSA P-256 via `aws-lc-rs`, same as the proxy counterpart.
 /// Both verify the same algorithm set: `ECDSA_P256_SHA256` and `ECDSA_P256_SHA384`.
 /// Returns an error message string on any failure so the caller can forward it as a gRPC status.
 fn validate_cert_bundle(
@@ -46,8 +45,8 @@ fn validate_cert_bundle(
     core_client_der: &[u8],
 ) -> Result<(), String> {
     let sig_algs: &[&dyn rustls_pki_types::SignatureVerificationAlgorithm] = &[
-        webpki::ring::ECDSA_P256_SHA256,
-        webpki::ring::ECDSA_P256_SHA384,
+        webpki::aws_lc_rs::ECDSA_P256_SHA256,
+        webpki::aws_lc_rs::ECDSA_P256_SHA384,
     ];
 
     let ca_cert_der = CertificateDer::from(ca_der);

@@ -8,7 +8,7 @@ use std::{
 use defguard_certs::{
     CertificateAuthority, Csr, PemLabel, cert_der_to_pem, der_to_pem, generate_key_pair,
 };
-use rustls::crypto::ring;
+use rustls::crypto::aws_lc_rs;
 use tokio::{
     net::TcpStream,
     select, spawn,
@@ -104,8 +104,7 @@ fn build_gateway(config: &Config) -> Gateway {
 /// Must be called before any TLS code runs. Safe to call from multiple tests -
 /// subsequent calls after the first are silently ignored.
 pub(super) fn init_crypto() {
-    #[allow(deprecated)]
-    let _ = ring::default_provider().install_default();
+    let _ = aws_lc_rs::default_provider().install_default();
 }
 
 /// Spawn a configured `GatewayServer` on a free port.

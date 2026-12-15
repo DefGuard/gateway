@@ -72,15 +72,12 @@ mod tests;
 
 pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("VERGEN_GIT_SHA"));
 
-/// Install the `ring` CryptoProvider as the process-wide default for rustls.
+/// Install the `aws-lc-rs` CryptoProvider as the process-wide default for rustls.
 ///
-/// Must be called once near process startup, before any TLS code runs. Both
-/// `ring` and `aws-lc-rs` may be present as transitive dependencies; without
-/// an explicit selection rustls panics at runtime.  Subsequent calls are
-/// silently ignored (`.ok()` swallows the `AlreadySet` error).
+/// Must be called once near process startup, before any TLS code runs.
+/// Subsequent calls are silently ignored (`.ok()` swallows the `AlreadySet` error).
 pub fn init_crypto_provider() {
-    #[allow(deprecated)]
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .ok();
 }
