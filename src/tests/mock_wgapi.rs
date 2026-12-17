@@ -84,6 +84,8 @@ impl WireguardInterfaceApi for NullWgApi {
 pub(crate) struct StatefulMockWgApi {
     interface_exists: AtomicBool,
     pub(crate) interface_configurations: Arc<Mutex<Vec<InterfaceConfiguration>>>,
+    pub(crate) configured_peers: Arc<Mutex<Vec<WgPeer>>>,
+    pub(crate) removed_peers: Arc<Mutex<Vec<Key>>>,
 }
 
 impl StatefulMockWgApi {
@@ -92,6 +94,8 @@ impl StatefulMockWgApi {
         Self {
             interface_exists: AtomicBool::new(true),
             interface_configurations: Arc::new(Mutex::new(Vec::new())),
+            configured_peers: Arc::new(Mutex::new(Vec::new())),
+            removed_peers: Arc::new(Mutex::new(Vec::new())),
         }
     }
 }
@@ -137,11 +141,13 @@ impl WireguardInterfaceApi for StatefulMockWgApi {
         Ok(())
     }
 
-    fn configure_peer(&self, _peer: &WgPeer) -> Result<(), WireguardInterfaceError> {
+    fn configure_peer(&self, peer: &WgPeer) -> Result<(), WireguardInterfaceError> {
+        self.configured_peers.lock().unwrap().push(peer.clone());
         Ok(())
     }
 
-    fn remove_peer(&self, _peer_pubkey: &Key) -> Result<(), WireguardInterfaceError> {
+    fn remove_peer(&self, peer_pubkey: &Key) -> Result<(), WireguardInterfaceError> {
+        self.removed_peers.lock().unwrap().push(peer_pubkey.clone());
         Ok(())
     }
 

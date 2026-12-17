@@ -31,7 +31,7 @@ use crate::{
     },
     error::GatewayError,
     gateway_server::GatewayServer,
-    peer::accept_peers,
+    peer::{PeerError, accept_peers, validate_peer},
     proto::{
         common::LogEntry,
         enterprise::monitor::ConnectionEvents,
@@ -691,15 +691,31 @@ impl Gateway {
                         "Updating peer {peer_config:?}, update type: {}",
                         update.update_type
                     );
-                    self.peers
-                        .insert(peer_config.pubkey.clone(), peer_config.clone());
-                    if let Err(err) = self
-                        .wgapi
-                        .lock()
-                        .unwrap()
-                        .configure_peer(&peer_config.into())
-                    {
-                        error!("Failed to update peer: {err}");
+                    match validate_peer(&peer_config) {
+                        Ok(peer) => {
+                            self.peers.insert(peer_config.pubkey.clone(), peer_config);
+                            if let Err(err) = self
+                                .wgapi
+                                .lock()
+                                .expect("Failed to lock Gateway::wgapi to configure peer")
+                                .configure_peer(&peer)
+                            {
+                                error!("Failed to update peer: {err}");
+                            }
+                        }
+                        Err(err) => {
+                            error!("{err}");
+                            if let PeerError::InvalidPresharedKey { public_key, .. } = err
+                                && self.peers.remove(&peer_config.pubkey).is_some()
+                                && let Err(err) = self
+                                    .wgapi
+                                    .lock()
+                                    .expect("Failed to lock Gateway::wgapi to remove peer")
+                                    .remove_peer(&public_key)
+                            {
+                                error!("Failed to delete peer: {err}");
+                            }
+                        }
                     }
                 }
             }

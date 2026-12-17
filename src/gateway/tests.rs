@@ -22,6 +22,167 @@ type WG = WGApi<Userspace>;
 type WG = WGApi<Kernel>;
 
 #[tokio::test]
+async fn test_delete_ignores_invalid_preshared_key() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+        ..Default::default()
+    });
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Delete.into(),
+        update: Some(update::Update::Peer(Peer {
+            preshared_key: Some("not base64!".into()),
+            ..peer.clone()
+        })),
+        ..Default::default()
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    let removed = removed.lock().unwrap();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].to_string(), peer.pubkey);
+}
+
+#[tokio::test]
+async fn test_valid_peer_modify_is_applied_and_stored() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let original = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(original.clone())),
+        ..Default::default()
+    });
+    let modified = Peer {
+        preshared_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into()),
+        allowed_ips: vec!["10.0.0.2/32".into()],
+        keepalive_interval: Some(25),
+        ..original
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(modified.clone())),
+        ..Default::default()
+    });
+
+    assert_eq!(gateway.peers.len(), 1);
+    assert_eq!(gateway.peers.get(&modified.pubkey), Some(&modified));
+    let configured = configured.lock().unwrap();
+    assert_eq!(configured.len(), 2);
+    assert_eq!(configured[1].public_key.to_string(), modified.pubkey);
+    assert_eq!(
+        configured[1].preshared_key.as_ref().unwrap().to_string(),
+        modified.preshared_key.unwrap()
+    );
+    assert_eq!(configured[1].persistent_keepalive_interval, Some(25));
+    assert_eq!(configured[1].allowed_ips[0].to_string(), "10.0.0.2/32");
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_invalid_public_key_modify_leaves_existing_peer_unchanged() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+        ..Default::default()
+    });
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(Peer {
+            pubkey: "invalid!".into(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+
+    assert_eq!(gateway.peers.len(), 1);
+    assert_eq!(gateway.peers.get(&peer.pubkey), Some(&peer));
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_invalid_psk_modify_removes_existing_peer() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into()),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+        ..Default::default()
+    });
+    assert_eq!(gateway.peers.get(&peer.pubkey), Some(&peer));
+    assert_eq!(configured.lock().unwrap().len(), 1);
+
+    let invalid = Peer {
+        preshared_key: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        ..peer.clone()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(invalid)),
+        ..Default::default()
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    let removed = removed.lock().unwrap();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].to_string(), peer.pubkey);
+}
+
+#[tokio::test]
+async fn test_invalid_peer_create_is_not_applied() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("not base64!".into()),
+        ..Default::default()
+    };
+
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer)),
+        ..Default::default()
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert!(configured.lock().unwrap().is_empty());
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn test_full_configuration_applies_only_valid_peers_once() {
     let mock = StatefulMockWgApi::new();
     let configurations = Arc::clone(&mock.interface_configurations);
