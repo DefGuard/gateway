@@ -31,6 +31,7 @@ use crate::{
     },
     error::GatewayError,
     gateway_server::GatewayServer,
+    peer::accept_peers,
     proto::{
         common::LogEntry,
         enterprise::monitor::ConnectionEvents,
@@ -161,21 +162,38 @@ struct InterfaceConfiguration {
     fwmark: u32,
 }
 
-impl From<Configuration> for InterfaceConfiguration {
-    fn from(config: Configuration) -> Self {
+impl From<&Configuration> for InterfaceConfiguration {
+    fn from(config: &Configuration) -> Self {
         // Try to convert an array of `String`s to `IpAddrMask`, leaving out the failed ones.
         let addresses = config
             .addresses
-            .into_iter()
-            .filter_map(|s| IpAddrMask::from_str(&s).ok())
+            .iter()
+            .filter_map(|s| IpAddrMask::from_str(s).ok())
             .collect();
         Self {
-            name: config.name,
-            private_key: config.private_key,
+            name: config.name.clone(),
+            private_key: config.private_key.clone(),
             addresses,
             port: config.port as u16,
             mtu: config.mtu,
             fwmark: config.fwmark,
+        }
+    }
+}
+
+impl InterfaceConfiguration {
+    fn with_peers(
+        &self,
+        peers: Vec<defguard_wireguard_rs::peer::Peer>,
+    ) -> defguard_wireguard_rs::InterfaceConfiguration {
+        defguard_wireguard_rs::InterfaceConfiguration {
+            name: self.name.clone(),
+            prvkey: self.private_key.clone(),
+            addresses: self.addresses.clone(),
+            port: self.port,
+            peers,
+            mtu: Some(self.mtu),
+            fwmark: Some(self.fwmark),
         }
     }
 }
@@ -580,26 +598,27 @@ impl Gateway {
             }
         }
 
-        // check if new configuration is different than current one
-        let new_interface_configuration = new_configuration.clone().into();
+        let new_interface_configuration = InterfaceConfiguration::from(&new_configuration);
+        let accepted = accept_peers(new_configuration.peers);
 
-        if self.is_interface_config_changed(&new_interface_configuration, &new_configuration.peers)
-        {
+        if self.is_interface_config_changed(&new_interface_configuration, &accepted.proto) {
             debug!(
                 "Received configuration is different than the current one. Reconfiguring interface."
             );
-            let config =
-                defguard_wireguard_rs::InterfaceConfiguration::from(new_configuration.clone());
+            let config = new_interface_configuration.with_peers(accepted.wireguard);
 
             self.wgapi.lock().unwrap().configure_interface(&config)?;
             info!(
                 "Reconfigured WireGuard interface {} (addresses: {:?})",
                 new_configuration.name, new_configuration.addresses
             );
-            trace!("Reconfigured WireGuard interface. Configuration: {new_configuration:?}");
+            debug!(
+                "Reconfigured WireGuard interface with {} peers",
+                accepted.proto.len()
+            );
             // store new configuration and peers
             self.interface_configuration = Some(new_interface_configuration);
-            self.replace_peers(new_configuration.peers);
+            self.replace_peers(accepted.proto);
         } else {
             debug!(
                 "Received configuration is identical to the current one. Skipping interface \

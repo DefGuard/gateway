@@ -1,6 +1,9 @@
 use std::{
     net::IpAddr,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use defguard_wireguard_rs::{
@@ -80,6 +83,7 @@ impl WireguardInterfaceApi for NullWgApi {
 /// `configure()` tries to configure a non-existent device and gets `NoDevice`.
 pub(crate) struct StatefulMockWgApi {
     interface_exists: AtomicBool,
+    pub(crate) interface_configurations: Arc<Mutex<Vec<InterfaceConfiguration>>>,
 }
 
 impl StatefulMockWgApi {
@@ -87,6 +91,7 @@ impl StatefulMockWgApi {
     pub(crate) fn new() -> Self {
         Self {
             interface_exists: AtomicBool::new(true),
+            interface_configurations: Arc::new(Mutex::new(Vec::new())),
         }
     }
 }
@@ -107,9 +112,13 @@ impl WireguardInterfaceApi for StatefulMockWgApi {
 
     fn configure_interface(
         &self,
-        _config: &InterfaceConfiguration,
+        config: &InterfaceConfiguration,
     ) -> Result<(), WireguardInterfaceError> {
         if self.interface_exists.load(Ordering::Relaxed) {
+            self.interface_configurations
+                .lock()
+                .unwrap()
+                .push(config.clone());
             Ok(())
         } else {
             Err(WireguardInterfaceError::Interface("no such device".into()))

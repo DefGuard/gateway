@@ -22,6 +22,76 @@ type WG = WGApi<Userspace>;
 type WG = WGApi<Kernel>;
 
 #[tokio::test]
+async fn test_full_configuration_applies_only_valid_peers_once() {
+    let mock = StatefulMockWgApi::new();
+    let configurations = Arc::clone(&mock.interface_configurations);
+    let mut config = Config::default();
+    config.disable_firewall_management = true;
+    let mut gateway = Gateway::new(config, mock).unwrap();
+    let with_psk = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=".into()),
+        allowed_ips: vec!["10.0.0.2/32".into()],
+        keepalive_interval: Some(25),
+    };
+    let without_psk = Peer {
+        pubkey: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+        allowed_ips: vec!["10.0.0.3/32".into()],
+        ..Default::default()
+    };
+    let invalid_public_key = Peer {
+        pubkey: "invalid!".into(),
+        ..Default::default()
+    };
+    let invalid_psk = Peer {
+        pubkey: "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=".into(),
+        preshared_key: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        ..Default::default()
+    };
+    let configuration = Configuration {
+        name: "wg0".into(),
+        private_key: "private-key".into(),
+        port: 51820,
+        peers: vec![
+            with_psk.clone(),
+            invalid_public_key,
+            without_psk.clone(),
+            invalid_psk,
+        ],
+        addresses: vec!["10.0.0.1/24".into()],
+        mtu: 1420,
+        ..Default::default()
+    };
+
+    gateway.configure(configuration.clone()).unwrap();
+    {
+        let calls = configurations.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "wg0");
+        assert_eq!(calls[0].port, 51820);
+        assert_eq!(calls[0].peers.len(), 2);
+        assert_eq!(calls[0].peers[0].public_key.to_string(), with_psk.pubkey);
+        assert_eq!(
+            calls[0].peers[0]
+                .preshared_key
+                .as_ref()
+                .unwrap()
+                .to_string(),
+            with_psk.preshared_key.clone().unwrap()
+        );
+        assert_eq!(calls[0].peers[0].persistent_keepalive_interval, Some(25));
+        assert_eq!(calls[0].peers[1].public_key.to_string(), without_psk.pubkey);
+        assert!(calls[0].peers[1].preshared_key.is_none());
+    }
+    assert_eq!(gateway.peers.len(), 2);
+    assert_eq!(gateway.peers.get(&with_psk.pubkey), Some(&with_psk));
+    assert_eq!(gateway.peers.get(&without_psk.pubkey), Some(&without_psk));
+
+    gateway.configure(configuration).unwrap();
+    assert_eq!(configurations.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn test_configuration_comparison() {
     let old_config = InterfaceConfiguration {
         name: "gateway".to_string(),
