@@ -34,7 +34,6 @@ async fn test_delete_ignores_invalid_preshared_key() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Create.into(),
         update: Some(update::Update::Peer(peer.clone())),
-        ..Default::default()
     });
     gateway.handle_updates(Update {
         update_type: UpdateType::Delete.into(),
@@ -42,7 +41,6 @@ async fn test_delete_ignores_invalid_preshared_key() {
             preshared_key: Some("not base64!".into()),
             ..peer.clone()
         })),
-        ..Default::default()
     });
 
     assert!(gateway.peers.is_empty());
@@ -65,7 +63,6 @@ async fn test_valid_peer_modify_is_applied_and_stored() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Create.into(),
         update: Some(update::Update::Peer(original.clone())),
-        ..Default::default()
     });
     let modified = Peer {
         preshared_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into()),
@@ -76,7 +73,6 @@ async fn test_valid_peer_modify_is_applied_and_stored() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Modify.into(),
         update: Some(update::Update::Peer(modified.clone())),
-        ..Default::default()
     });
 
     assert_eq!(gateway.peers.len(), 1);
@@ -106,7 +102,6 @@ async fn test_invalid_public_key_modify_leaves_existing_peer_unchanged() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Create.into(),
         update: Some(update::Update::Peer(peer.clone())),
-        ..Default::default()
     });
     gateway.handle_updates(Update {
         update_type: UpdateType::Modify.into(),
@@ -114,7 +109,6 @@ async fn test_invalid_public_key_modify_leaves_existing_peer_unchanged() {
             pubkey: "invalid!".into(),
             ..Default::default()
         })),
-        ..Default::default()
     });
 
     assert_eq!(gateway.peers.len(), 1);
@@ -137,7 +131,6 @@ async fn test_invalid_psk_modify_removes_existing_peer() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Create.into(),
         update: Some(update::Update::Peer(peer.clone())),
-        ..Default::default()
     });
     assert_eq!(gateway.peers.get(&peer.pubkey), Some(&peer));
     assert_eq!(configured.lock().unwrap().len(), 1);
@@ -149,7 +142,6 @@ async fn test_invalid_psk_modify_removes_existing_peer() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Modify.into(),
         update: Some(update::Update::Peer(invalid)),
-        ..Default::default()
     });
 
     assert!(gateway.peers.is_empty());
@@ -174,7 +166,6 @@ async fn test_invalid_peer_create_is_not_applied() {
     gateway.handle_updates(Update {
         update_type: UpdateType::Create.into(),
         update: Some(update::Update::Peer(peer)),
-        ..Default::default()
     });
 
     assert!(gateway.peers.is_empty());
