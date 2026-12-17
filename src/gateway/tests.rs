@@ -305,6 +305,10 @@ async fn test_configuration_comparison() {
     let new_peers = old_peers.clone();
     assert!(!gateway.is_interface_config_changed(&new_config, &new_peers));
 
+    let mut reordered_peers = old_peers.clone();
+    reordered_peers.reverse();
+    assert!(!gateway.is_interface_config_changed(&old_config, &reordered_peers));
+
     // only interface config is different
     let new_config = InterfaceConfiguration {
         name: "gateway".to_string(),
@@ -374,43 +378,13 @@ async fn test_configuration_comparison() {
 
     assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
 
-    // peer preshared key changed
-    let new_config = old_config.clone();
-    let new_peers = vec![
-        Peer {
-            pubkey: "+Oj0nZZ3iVH9WvKU9gM2eajJqY0hnzN5PkI4bvblgWo=".to_string(),
-            allowed_ips: vec!["10.6.1.2/24".to_string()],
-            preshared_key: Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into()),
-            keepalive_interval: None,
-        },
-        Peer {
-            pubkey: "m7ZxDjk4sjpzgowerQqycBvOz2n/nkswCdv24MEYVGA=".to_string(),
-            allowed_ips: vec!["10.6.1.4/24".to_string()],
-            preshared_key: None,
-            keepalive_interval: None,
-        },
-    ];
+    let mut new_peers = old_peers.clone();
+    new_peers[0].keepalive_interval = Some(15);
+    assert!(gateway.is_interface_config_changed(&old_config, &new_peers));
 
-    assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
-
-    // peer keepalive interval changed
-    let new_config = old_config.clone();
-    let new_peers = vec![
-        Peer {
-            pubkey: "+Oj0nZZ3iVH9WvKU9gM2eajJqY0hnzN5PkI4bvblgWo=".to_string(),
-            allowed_ips: vec!["10.6.1.2/24".to_string()],
-            preshared_key: Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into()),
-            keepalive_interval: Some(15),
-        },
-        Peer {
-            pubkey: "m7ZxDjk4sjpzgowerQqycBvOz2n/nkswCdv24MEYVGA=".to_string(),
-            allowed_ips: vec!["10.6.1.4/24".to_string()],
-            preshared_key: None,
-            keepalive_interval: None,
-        },
-    ];
-
-    assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
+    let mut new_peers = old_peers.clone();
+    new_peers[0].preshared_key = Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into());
+    assert!(gateway.is_interface_config_changed(&old_config, &new_peers));
 }
 
 #[tokio::test]

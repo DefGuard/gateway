@@ -386,21 +386,9 @@ impl Gateway {
             return true;
         }
 
-        // check if all pubkeys are the same
-        if !new_peers
+        new_peers
             .iter()
-            .map(|peer| &peer.pubkey)
-            .all(|k| self.peers.contains_key(k))
-        {
-            return true;
-        }
-
-        // Check if all IP addresses are the same.
-        !new_peers.iter().all(|peer| {
-            self.peers
-                .get(&peer.pubkey)
-                .is_some_and(|p| peer.allowed_ips == p.allowed_ips)
-        })
+            .any(|peer| self.peers.get(&peer.pubkey) != Some(peer))
     }
 
     /// Checks whether the firewall config have changed.
