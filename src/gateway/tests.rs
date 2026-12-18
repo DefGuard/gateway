@@ -22,6 +22,228 @@ type WG = WGApi<Userspace>;
 type WG = WGApi<Kernel>;
 
 #[tokio::test]
+async fn test_delete_ignores_invalid_preshared_key() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+    });
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Delete.into(),
+        update: Some(update::Update::Peer(Peer {
+            preshared_key: Some("not base64!".into()),
+            ..peer.clone()
+        })),
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    let removed = removed.lock().unwrap();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].to_string(), peer.pubkey);
+}
+
+#[tokio::test]
+async fn test_valid_peer_modify_is_applied_and_stored() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let original = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(original.clone())),
+    });
+    let modified = Peer {
+        preshared_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into()),
+        allowed_ips: vec!["10.0.0.2/32".into()],
+        keepalive_interval: Some(25),
+        ..original
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(modified.clone())),
+    });
+
+    assert_eq!(gateway.peers.len(), 1);
+    assert_eq!(gateway.peers.get(&modified.pubkey), Some(&modified));
+    let configured = configured.lock().unwrap();
+    assert_eq!(configured.len(), 2);
+    assert_eq!(configured[1].public_key.to_string(), modified.pubkey);
+    assert_eq!(
+        configured[1].preshared_key.as_ref().unwrap().to_string(),
+        modified.preshared_key.unwrap()
+    );
+    assert_eq!(configured[1].persistent_keepalive_interval, Some(25));
+    assert_eq!(configured[1].allowed_ips[0].to_string(), "10.0.0.2/32");
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_invalid_public_key_modify_leaves_existing_peer_unchanged() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+    });
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(Peer {
+            pubkey: "invalid!".into(),
+            ..Default::default()
+        })),
+    });
+
+    assert_eq!(gateway.peers.len(), 1);
+    assert_eq!(gateway.peers.get(&peer.pubkey), Some(&peer));
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_invalid_psk_modify_removes_existing_peer() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into()),
+        ..Default::default()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer.clone())),
+    });
+    assert_eq!(gateway.peers.get(&peer.pubkey), Some(&peer));
+    assert_eq!(configured.lock().unwrap().len(), 1);
+
+    let invalid = Peer {
+        preshared_key: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        ..peer.clone()
+    };
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Modify.into(),
+        update: Some(update::Update::Peer(invalid)),
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert_eq!(configured.lock().unwrap().len(), 1);
+    let removed = removed.lock().unwrap();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].to_string(), peer.pubkey);
+}
+
+#[tokio::test]
+async fn test_invalid_peer_create_is_not_applied() {
+    let mock = StatefulMockWgApi::new();
+    let configured = Arc::clone(&mock.configured_peers);
+    let removed = Arc::clone(&mock.removed_peers);
+    let mut gateway = Gateway::new(Config::default(), mock).unwrap();
+    let peer = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("not base64!".into()),
+        ..Default::default()
+    };
+
+    gateway.handle_updates(Update {
+        update_type: UpdateType::Create.into(),
+        update: Some(update::Update::Peer(peer)),
+    });
+
+    assert!(gateway.peers.is_empty());
+    assert!(configured.lock().unwrap().is_empty());
+    assert!(removed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_full_configuration_applies_only_valid_peers_once() {
+    let mock = StatefulMockWgApi::new();
+    let configurations = Arc::clone(&mock.interface_configurations);
+    let mut config = Config::default();
+    config.disable_firewall_management = true;
+    let mut gateway = Gateway::new(config, mock).unwrap();
+    let with_psk = Peer {
+        pubkey: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=".into(),
+        preshared_key: Some("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=".into()),
+        allowed_ips: vec!["10.0.0.2/32".into()],
+        keepalive_interval: Some(25),
+    };
+    let without_psk = Peer {
+        pubkey: "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=".into(),
+        allowed_ips: vec!["10.0.0.3/32".into()],
+        ..Default::default()
+    };
+    let invalid_public_key = Peer {
+        pubkey: "invalid!".into(),
+        ..Default::default()
+    };
+    let invalid_psk = Peer {
+        pubkey: "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=".into(),
+        preshared_key: Some("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".into()),
+        ..Default::default()
+    };
+    let configuration = Configuration {
+        name: "wg0".into(),
+        private_key: "private-key".into(),
+        port: 51820,
+        peers: vec![
+            with_psk.clone(),
+            invalid_public_key,
+            without_psk.clone(),
+            invalid_psk,
+        ],
+        addresses: vec!["10.0.0.1/24".into()],
+        mtu: 1420,
+        ..Default::default()
+    };
+
+    gateway.configure(configuration.clone()).unwrap();
+    {
+        let calls = configurations.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "wg0");
+        assert_eq!(calls[0].port, 51820);
+        assert_eq!(calls[0].peers.len(), 2);
+        assert_eq!(calls[0].peers[0].public_key.to_string(), with_psk.pubkey);
+        assert_eq!(
+            calls[0].peers[0]
+                .preshared_key
+                .as_ref()
+                .unwrap()
+                .to_string(),
+            with_psk.preshared_key.clone().unwrap()
+        );
+        assert_eq!(calls[0].peers[0].persistent_keepalive_interval, Some(25));
+        assert_eq!(calls[0].peers[1].public_key.to_string(), without_psk.pubkey);
+        assert!(calls[0].peers[1].preshared_key.is_none());
+    }
+    assert_eq!(gateway.peers.len(), 2);
+    assert_eq!(gateway.peers.get(&with_psk.pubkey), Some(&with_psk));
+    assert_eq!(gateway.peers.get(&without_psk.pubkey), Some(&without_psk));
+
+    gateway.configure(configuration).unwrap();
+    assert_eq!(configurations.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn test_configuration_comparison() {
     let old_config = InterfaceConfiguration {
         name: "gateway".to_string(),
@@ -73,6 +295,10 @@ async fn test_configuration_comparison() {
     let new_config = old_config.clone();
     let new_peers = old_peers.clone();
     assert!(!gateway.is_interface_config_changed(&new_config, &new_peers));
+
+    let mut reordered_peers = old_peers.clone();
+    reordered_peers.reverse();
+    assert!(!gateway.is_interface_config_changed(&old_config, &reordered_peers));
 
     // only interface config is different
     let new_config = InterfaceConfiguration {
@@ -143,43 +369,13 @@ async fn test_configuration_comparison() {
 
     assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
 
-    // peer preshared key changed
-    let new_config = old_config.clone();
-    let new_peers = vec![
-        Peer {
-            pubkey: "+Oj0nZZ3iVH9WvKU9gM2eajJqY0hnzN5PkI4bvblgWo=".to_string(),
-            allowed_ips: vec!["10.6.1.2/24".to_string()],
-            preshared_key: Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into()),
-            keepalive_interval: None,
-        },
-        Peer {
-            pubkey: "m7ZxDjk4sjpzgowerQqycBvOz2n/nkswCdv24MEYVGA=".to_string(),
-            allowed_ips: vec!["10.6.1.4/24".to_string()],
-            preshared_key: None,
-            keepalive_interval: None,
-        },
-    ];
+    let mut new_peers = old_peers.clone();
+    new_peers[0].keepalive_interval = Some(15);
+    assert!(gateway.is_interface_config_changed(&old_config, &new_peers));
 
-    assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
-
-    // peer keepalive interval changed
-    let new_config = old_config.clone();
-    let new_peers = vec![
-        Peer {
-            pubkey: "+Oj0nZZ3iVH9WvKU9gM2eajJqY0hnzN5PkI4bvblgWo=".to_string(),
-            allowed_ips: vec!["10.6.1.2/24".to_string()],
-            preshared_key: Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into()),
-            keepalive_interval: Some(15),
-        },
-        Peer {
-            pubkey: "m7ZxDjk4sjpzgowerQqycBvOz2n/nkswCdv24MEYVGA=".to_string(),
-            allowed_ips: vec!["10.6.1.4/24".to_string()],
-            preshared_key: None,
-            keepalive_interval: None,
-        },
-    ];
-
-    assert!(gateway.is_interface_config_changed(&new_config, &new_peers));
+    let mut new_peers = old_peers.clone();
+    new_peers[0].preshared_key = Some("VGhpc2lzdGhlcGFzc3dvcmQzMWNoYXJhY3RlcnNsbwo=".into());
+    assert!(gateway.is_interface_config_changed(&old_config, &new_peers));
 }
 
 #[tokio::test]

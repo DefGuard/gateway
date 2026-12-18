@@ -31,6 +31,7 @@ use crate::{
     },
     error::GatewayError,
     gateway_server::GatewayServer,
+    peer::{PeerError, accept_peers, validate_peer},
     proto::{
         common::LogEntry,
         enterprise::monitor::ConnectionEvents,
@@ -161,21 +162,38 @@ struct InterfaceConfiguration {
     fwmark: u32,
 }
 
-impl From<Configuration> for InterfaceConfiguration {
-    fn from(config: Configuration) -> Self {
+impl From<&Configuration> for InterfaceConfiguration {
+    fn from(config: &Configuration) -> Self {
         // Try to convert an array of `String`s to `IpAddrMask`, leaving out the failed ones.
         let addresses = config
             .addresses
-            .into_iter()
-            .filter_map(|s| IpAddrMask::from_str(&s).ok())
+            .iter()
+            .filter_map(|s| IpAddrMask::from_str(s).ok())
             .collect();
         Self {
-            name: config.name,
-            private_key: config.private_key,
+            name: config.name.clone(),
+            private_key: config.private_key.clone(),
             addresses,
             port: config.port as u16,
             mtu: config.mtu,
             fwmark: config.fwmark,
+        }
+    }
+}
+
+impl InterfaceConfiguration {
+    fn with_peers(
+        &self,
+        peers: Vec<defguard_wireguard_rs::peer::Peer>,
+    ) -> defguard_wireguard_rs::InterfaceConfiguration {
+        defguard_wireguard_rs::InterfaceConfiguration {
+            name: self.name.clone(),
+            prvkey: self.private_key.clone(),
+            addresses: self.addresses.clone(),
+            port: self.port,
+            peers,
+            mtu: Some(self.mtu),
+            fwmark: Some(self.fwmark),
         }
     }
 }
@@ -368,21 +386,9 @@ impl Gateway {
             return true;
         }
 
-        // check if all pubkeys are the same
-        if !new_peers
+        new_peers
             .iter()
-            .map(|peer| &peer.pubkey)
-            .all(|k| self.peers.contains_key(k))
-        {
-            return true;
-        }
-
-        // Check if all IP addresses are the same.
-        !new_peers.iter().all(|peer| {
-            self.peers
-                .get(&peer.pubkey)
-                .is_some_and(|p| peer.allowed_ips == p.allowed_ips)
-        })
+            .any(|peer| self.peers.get(&peer.pubkey) != Some(peer))
     }
 
     /// Checks whether the firewall config have changed.
@@ -580,26 +586,27 @@ impl Gateway {
             }
         }
 
-        // check if new configuration is different than current one
-        let new_interface_configuration = new_configuration.clone().into();
+        let new_interface_configuration = InterfaceConfiguration::from(&new_configuration);
+        let accepted = accept_peers(new_configuration.peers);
 
-        if self.is_interface_config_changed(&new_interface_configuration, &new_configuration.peers)
-        {
+        if self.is_interface_config_changed(&new_interface_configuration, &accepted.proto) {
             debug!(
                 "Received configuration is different than the current one. Reconfiguring interface."
             );
-            let config =
-                defguard_wireguard_rs::InterfaceConfiguration::from(new_configuration.clone());
+            let config = new_interface_configuration.with_peers(accepted.wireguard);
 
             self.wgapi.lock().unwrap().configure_interface(&config)?;
             info!(
                 "Reconfigured WireGuard interface {} (addresses: {:?})",
                 new_configuration.name, new_configuration.addresses
             );
-            trace!("Reconfigured WireGuard interface. Configuration: {new_configuration:?}");
+            debug!(
+                "Reconfigured WireGuard interface with {} peers",
+                accepted.proto.len()
+            );
             // store new configuration and peers
             self.interface_configuration = Some(new_interface_configuration);
-            self.replace_peers(new_configuration.peers);
+            self.replace_peers(accepted.proto);
         } else {
             debug!(
                 "Received configuration is identical to the current one. Skipping interface \
@@ -672,15 +679,31 @@ impl Gateway {
                         "Updating peer {peer_config:?}, update type: {}",
                         update.update_type
                     );
-                    self.peers
-                        .insert(peer_config.pubkey.clone(), peer_config.clone());
-                    if let Err(err) = self
-                        .wgapi
-                        .lock()
-                        .unwrap()
-                        .configure_peer(&peer_config.into())
-                    {
-                        error!("Failed to update peer: {err}");
+                    match validate_peer(&peer_config) {
+                        Ok(peer) => {
+                            self.peers.insert(peer_config.pubkey.clone(), peer_config);
+                            if let Err(err) = self
+                                .wgapi
+                                .lock()
+                                .expect("Failed to lock Gateway::wgapi to configure peer")
+                                .configure_peer(&peer)
+                            {
+                                error!("Failed to update peer: {err}");
+                            }
+                        }
+                        Err(err) => {
+                            error!("{err}");
+                            if let PeerError::InvalidPresharedKey { public_key, .. } = err
+                                && self.peers.remove(&peer_config.pubkey).is_some()
+                                && let Err(err) = self
+                                    .wgapi
+                                    .lock()
+                                    .expect("Failed to lock Gateway::wgapi to remove peer")
+                                    .remove_peer(&public_key)
+                            {
+                                error!("Failed to delete peer: {err}");
+                            }
+                        }
                     }
                 }
             }
