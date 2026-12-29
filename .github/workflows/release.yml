@@ -654,7 +654,7 @@ jobs:
           echo "usernames=$USERNAMES" >> "$GITHUB_OUTPUT"
 
       - name: File the alert issue
-        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.0
+        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.2
         with:
           source: rehearsal
           repo: ${{ github.repository }}
