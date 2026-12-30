@@ -494,6 +494,14 @@ jobs:
           overwrite: true
           retention-days: 7
 
+      # This container runs as root, and the next job on the same runner cannot delete files owned by root.
+      # Without .git, the checkout post step skips its cleanup, so its credentials file is removed here.
+      - name: Empty the workspace
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP"/git-credentials-*.config
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+
   assemble:
     needs:
       - precheck
@@ -633,13 +641,15 @@ jobs:
             --limit 1 --json headSha --jq '.[0].headSha // ""')
           # A force push can remove the last green commit, so the HEAD commit is the fallback.
           SHAS=$(git log --max-count=20 --format=%H "${LAST_GREEN:-HEAD~1}..HEAD" 2> /dev/null || git log -1 --format=%H)
+          # A rehearsal can fail without new commits, for example on a new advisory.
+          SHAS=${SHAS:-$(git log -1 --format=%H)}
           USERNAMES=$(for sha in $SHAS; do
             gh api "repos/$GH_REPO/commits/$sha" --jq '.author.login // empty' 2> /dev/null || true
           done | awk 'NF && !seen[$0]++' | head -n 5 | paste -sd, -)
           echo "usernames=$USERNAMES" >> "$GITHUB_OUTPUT"
 
       - name: File the alert issue
-        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.0
+        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.2
         with:
           source: rehearsal
           repo: ${{ github.repository }}
